@@ -77,8 +77,14 @@ Configs: `replication_trials/authcopy_cpsc/bgm_cpsc_N.yaml`. Train on the CPSC20
 | `bgm_cpsc_4_authcopy` (attempt 2, seed 2) | 22 Nov | authcopy, `authcopy_seeds/bgm_cpsc_4_authcopy_seed2.yaml` | 1e-3 | 0.01 | 19 (early stop) | 95.41@9 | 0.8939 | 0.9132 | 0.8601 | 0.8105 | 0.9163 | 0.8815 |
 | `bgm_cpsc_4_authcopy_seed963198` | 23 Nov | authcopy, `authcopy_seeds/bgm_cpsc_4_authcopy_seed963198.yaml` (random seed) | 1e-3 | 0.01 | 17 (early stop) | 94.64@7 | 0.8788 | 0.9265 | 0.8535 | 0.7491 | 0.9917 | 0.8164 |
 | `bgm_cpsc_5_authcopy_seed320601` | 23 Nov | authcopy, `authcopy_seeds/bgm_cpsc_5_authcopy_seed320601.yaml` (random seed) | 1e-3 | 0.01 | 18 (early stop) | 96.87@8 | 0.8978 | 0.9535 | 0.8346 | 0.9250 | 0.7603 | 0.9684 |
+| `bgm_cpsc_4_authcopy_seed291501` | 24 Nov | authcopy, `authcopy_seeds/bgm_cpsc_4_authcopy_seed291501.yaml` (random seed) | 1e-3 | 0.01 | 18 (early stop) | 92.97@8 | 0.8978 | 0.9179 | 0.8705 | 0.7928 | 0.9651 | 0.8605 |
+| `bgm_cpsc_4_authcopy_seed143249` | 25 Nov | authcopy, `authcopy_seeds/bgm_cpsc_4_authcopy_seed143249.yaml` (random seed) | 1e-3 | 0.01 | 24 (early stop) | 95.86@14 | 0.8983 | 0.9349 | 0.8646 | 0.8219 | 0.9120 | 0.8907 |
 
 **Random-seed reruns (22 Nov 21:56 – 23 Nov 07:31, log `logs/authcopy_cpsc_folds45_random.log`):** fold 4 at seed 963198 scores below seed 2 on accuracy and Spec (N), so seed 2 (`bgm_cpsc_4_authcopy`) stays fold 4's best on both. Fold 5 at seed 320601 scores above seed 3407 on accuracy (0.8978 vs 0.8747) and Spec (N) (0.9684 vs 0.9090), but its recall falls to 0.76. Fold 4 is worse at every seed tried: the best AFDB validation accuracy is reached by epoch 2–9 and does not pick a checkpoint that transfers to the CPSC test cases.
+
+**Fold 4, seed 291501 (24 Nov 00:24 – 05:11, log `logs/authcopy_cpsc_fold4_seed291501.log`):** accuracy 0.8978, the best fold-4 accuracy so far (seed 2: 0.8939), but its Spec (N) of 0.8605 is below seed 2's 0.8815. AUC 0.9179 is in line with the other fold-4 seeds (0.89–0.93). Its first ~3 minutes were spent waiting for iCloud to download 164 offloaded data files.
+
+**Fold 4, seed 143249 (24 Nov 21:23 – 25 Nov 03:50, log `logs/authcopy_cpsc_fold4_seed143249.log`):** the best fold-4 seed on every CPSC test metric except recall: accuracy 0.8983, AUC 0.9349, Spec (N) 0.8907. Its best AFDB validation epoch (14) is the latest of any fold-4 seed. Across the five fold-4 seeds, accuracy ranges from 0.7807 to 0.8983 and none comes near the other folds (0.91–0.97), so fold 4's gap does not come from the seed.
 
 **Fold 4 rerun (21 Nov 22:54 – 22 Nov 04:02):** the seed-2 config kept the title `bgm_cpsc_4_authcopy`, so it overwrote attempt 1's checkpoint (`checkpoint/bgm_cpsc_4_authcopy.pth`, now attempt 2's, saved 22 Nov 01:19) and results (`results/bgm_cpsc_4_authcopy/`, now attempt 2's). Attempt 1 survives only as the row above and its TensorBoard file (both event files are in `runs/bgm_cpsc_4_authcopy/`). Attempt 2 is the first run with CE / SCL / SCL-part losses in TensorBoard. Its AFDB validation loss swings between 0.32 and 0.84 from epoch to epoch while the training loss falls smoothly.
 
@@ -120,6 +126,40 @@ AFDB-trained checkpoints tested with `test.py` on all 105 corrected CPSC2021 cas
 - Mean accuracy of the five `_afdb_only` checkpoints: 0.8992 (author: 0.8694, or 0.9129 without fold 2).
 - Removing the validation cases changes accuracy by −0.011 to +0.011, so the leak is small.
 - Six cases account for 43–57% of all errors in every `_afdb_only` run: 46 (2,749 N), 100 (1,738 N, misclassified as AF by all five models), 71 (3,155 AF), 43 (4,819 N), 91 (2,619 AF), 2 (1,792 N).
+
+### Zero-shot CPSC2021 → AFDB (23 Nov)
+
+CPSC-trained checkpoints tested with `test.py` on all 23 AFDB records of the author's segments (`afdb_dataset/data`, 58,771 windows: 36,718 N / 22,053 AF). This is the same test set as the author's `BGM_GitHub/results/bgm_cpsc_afdb_N` (same support in their classification reports). Split: `preprocess/data_split/bihaf_zeroshot/fold_1.json` (all records under `val`, sorted). Results: `results/cpsc_zeroshot_afdb/<checkpoint>/`, each with its `config.yaml`. `per_checkpoint.csv` and `summary.csv` hold the tables below. The soft-vote probabilities are in `ensemble_authcopy.npz` and `ensemble_best_seed.npz`. Log: `logs/cpsc_zeroshot_afdb.log`.
+
+Each CPSC model picked its best epoch on the AFDB fold-k val records, which are part of this test set. "Acc (18)" excludes those 5 records.
+
+| Checkpoint | Acc | AUC | F1 | Prec | Recall | Spec (N) | Acc (18) | Author `bgm_cpsc_afdb_N` acc |
+|---|---|---|---|---|---|---|---|---|
+| `bgm_cpsc_1_authcopy` | 0.9601 | 0.9940 | 0.9454 | 0.9729 | 0.9194 | 0.9846 | 0.9505 | 0.9695 |
+| `bgm_cpsc_2_authcopy` | 0.9410 | 0.9881 | 0.9188 | 0.9507 | 0.8889 | 0.9723 | 0.9414 | 0.9620 |
+| `bgm_cpsc_3_authcopy` | 0.9478 | 0.9875 | 0.9325 | 0.9070 | 0.9594 | 0.9409 | 0.9400 | 0.9434 |
+| `bgm_cpsc_4_authcopy` (seed 2) | 0.8995 | 0.9711 | 0.8648 | 0.8731 | 0.8567 | 0.9252 | 0.8918 | 0.9403 |
+| `bgm_cpsc_5_authcopy` | 0.9097 | 0.9747 | 0.8767 | 0.8990 | 0.8554 | 0.9423 | 0.8920 | 0.9507 (`_5_origin`) |
+| `bgm_cpsc_4_authcopy_seed963198` | 0.8943 | 0.9686 | 0.8734 | 0.7933 | 0.9715 | 0.8479 | 0.8869 | |
+| `bgm_cpsc_5_authcopy_seed320601` | 0.8687 | 0.9543 | 0.8131 | 0.8724 | 0.7613 | 0.9331 | 0.8422 | |
+| `bgm_cpsc_4_authcopy_seed291501` (25 Nov) | 0.8903 | 0.9590 | 0.8570 | 0.8389 | 0.8759 | 0.8990 | 0.8847 | |
+| `bgm_cpsc_4_authcopy_seed143249` (25 Nov) | 0.8983 | 0.9657 | 0.8566 | 0.9090 | 0.8100 | 0.9513 | 0.8897 | |
+
+Five-fold mean ± std and soft-voting ensembles (soft vote = mean P(AF) of the five fold models, threshold 0.5; "leave-out" = each record averaged only over the 4 models that did not validate on it, so it is fully zero-shot):
+
+| | Acc | AUC | F1 | Prec | Recall | Spec (N) |
+|---|---|---|---|---|---|---|
+| Mine, folds 1–5 `_authcopy`, mean | 0.9316 ± 0.0259 | 0.9831 ± 0.0097 | 0.9076 ± 0.0352 | 0.9205 ± 0.0405 | 0.8960 ± 0.0442 | 0.9531 ± 0.0245 |
+| Mine, best CPSC seed (fold 5 = seed 320601), mean | 0.9234 ± 0.0382 | 0.9790 ± 0.0162 | 0.8949 ± 0.0551 | 0.9152 ± 0.0454 | 0.8772 ± 0.0750 | 0.9512 ± 0.0258 |
+| Author (`bgm_cpsc_afdb_{1–4}`, `_5_origin`), mean | 0.9532 ± 0.0123 | 0.9891 ± 0.0055 | 0.9367 ± 0.0169 | 0.9493 ± 0.0164 | 0.9248 ± 0.0246 | 0.9703 ± 0.0097 |
+| Soft vote, `_authcopy` | 0.9580 | 0.9920 | 0.9432 | 0.9569 | 0.9299 | 0.9749 |
+| Soft vote, `_authcopy`, leave-out | 0.9466 | 0.9884 | 0.9277 | 0.9438 | 0.9120 | 0.9674 |
+| Soft vote, best seed | 0.9500 | 0.9901 | 0.9320 | 0.9523 | 0.9125 | 0.9725 |
+| Soft vote, best seed, leave-out | 0.9345 | 0.9849 | 0.9104 | 0.9359 | 0.8862 | 0.9635 |
+
+- The soft vote (0.9580) beats every single model and the author's five-fold mean (0.9532). Fully zero-shot (leave-out) it gives 0.9466, about 0.015 above my mean.
+- Fold 5 seed 320601 is the best fold-5 model on CPSC (0.8978) but the worst here (0.8687), so the "best seed" set chosen on CPSC test scores does worse on AFDB.
+- Three records give 65% of the soft-vote errors: 06995 (589 of 3,664), 08215 (567 of 3,652, mostly AF; one of the flutter records), and 07859 (446 of 3,506, all AF; one of the 9 records with swapped leads in the author's files).
 
 ## Error analysis
 
@@ -178,4 +218,7 @@ Flip in training: `_authcopy` and no-suffix runs used the author's `ecg_augment.
 | `logs/authcopy_cpsc_folds45.log` | CPSC-trained authcopy folds 4 and 5 (20 Nov 20:34 – 21 Nov 05:45) |
 | `logs/authcopy_cpsc_fold3.log` | CPSC-trained authcopy fold 3 (20 Nov 00:20 – 07:14), run from `~/venvs/iib` after `.venv` imports hung on iCloud |
 | `logs/authcopy_cpsc_fold4_seed2.log` | CPSC-trained authcopy fold 4 rerun, seed 2, written as `bgm_cpsc_4_authcopy` (21 Nov 22:54 – 22 Nov 04:02) |
+| `logs/authcopy_cpsc_fold4_seed143249.log` | CPSC-trained authcopy fold 4, random seed 143249 (24 Nov 21:23 – 25 Nov 03:50) |
+| `logs/authcopy_cpsc_fold4_seed291501.log` | CPSC-trained authcopy fold 4, random seed 291501 (24 Nov 00:24 – 05:11) |
+| `logs/cpsc_zeroshot_afdb.log` | Zero-shot CPSC2021 → AFDB tests of the seven CPSC checkpoints (23 Nov 13:10 – 13:31) |
 | `logs/authcopy_cpsc_folds45_random.log` | CPSC-trained authcopy folds 4 and 5, random seeds 963198 and 320601 (22 Nov 21:56 – 23 Nov 07:31) |
