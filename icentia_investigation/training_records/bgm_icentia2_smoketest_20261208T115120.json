@@ -1,0 +1,242 @@
+{
+ "title": "bgm_icentia2_smoketest",
+ "config_path": "configs/bgm_icentia2_smoketest.yaml",
+ "launched": "2026-12-08T11:51:20-05:00",
+ "status": "finished",
+ "resources": {
+  "gpu": "A10",
+  "cpu_cores": 4.0,
+  "memory_gib": 16.0
+ },
+ "code": {
+  "train.py": "c0202bd543",
+  "test.py": "c6a2c7fcb2",
+  "data/dataset.py": "0d51367d19",
+  "data/ecg_augment.py": "0e581c05e4",
+  "model/bgm.py": "ead7fa487b",
+  "modal_train.py": "a672197919"
+ },
+ "config": {
+  "title": "bgm_icentia2_smoketest",
+  "dataset": {
+   "train": {
+    "split_dir": "data_split/icentia_3class",
+    "data_dir": "/vol/npz_3class",
+    "index_path": "/vol/index_3class.npz",
+    "split": "train",
+    "classes": [
+     "N",
+     "AFIB"
+    ],
+    "fold": 1,
+    "per_class": 4000,
+    "max_per_patient": 300,
+    "sample_seed": 0
+   },
+   "val": {
+    "split_dir": "data_split/icentia_3class",
+    "data_dir": "/vol/npz_3class",
+    "index_path": "/vol/index_3class.npz",
+    "split": "val",
+    "classes": [
+     "N",
+     "AFIB"
+    ],
+    "fold": 1,
+    "per_class": 1000,
+    "max_per_patient": 300,
+    "sample_seed": 0
+   },
+   "test": {
+    "split_dir": "data_split/icentia_3class",
+    "data_dir": "/vol/npz_3class",
+    "index_path": "/vol/index_3class.npz",
+    "split": "test",
+    "classes": [
+     "N",
+     "AFIB"
+    ],
+    "fold": 1,
+    "per_class": 1000,
+    "max_per_patient": 300,
+    "sample_seed": 0
+   }
+  },
+  "augmentation": {
+   "train": {
+    "target_fs": 250,
+    "original_fs": 250,
+    "prob": 0.5,
+    "noise_std": 0.2,
+    "time_warp_sigma": 5,
+    "time_mask_ratio": 0.1,
+    "amp_scale_range": 0.5,
+    "zoom_in_ratio_range": 0.2,
+    "zoom_out_expand_range": 0.2,
+    "norm_type": "zscore",
+    "vertical_flip": false
+   },
+   "val": {
+    "target_fs": 250,
+    "original_fs": 250,
+    "prob": 0.0,
+    "norm_type": "zscore"
+   },
+   "test": {
+    "target_fs": 250,
+    "original_fs": 250,
+    "prob": 0.0,
+    "norm_type": "zscore"
+   }
+  },
+  "model": {
+   "name": "bgm",
+   "num_classes": 2,
+   "in_channels": 1
+  },
+  "training": {
+   "num_epochs": 1,
+   "patience": 10,
+   "batch_size": 128,
+   "shuffle": true,
+   "seed": 3407,
+   "device": "cuda",
+   "scl_weight": 0.01,
+   "num_workers": 8
+  },
+  "optimizer": {
+   "type": "Adam",
+   "params": {
+    "lr": 0.001,
+    "weight_decay": 0.0001
+   }
+  },
+  "scheduler": {
+   "type": "InverseTimeLR",
+   "params": {
+    "decay_rate": 0.0001
+   }
+  },
+  "logging": {
+   "tensorboard_dir": "/vol/icentia_runs/runs",
+   "checkpoint_dir": "/vol/icentia_runs/checkpoint",
+   "result_dir": "/vol/icentia_runs/results"
+  }
+ },
+ "augmentation_effective": {
+  "train": {
+   "target_fs": 250,
+   "original_fs": 250,
+   "prob": 0.5,
+   "noise_std": 0.2,
+   "time_warp_sigma": 5,
+   "time_mask_ratio": 0.1,
+   "amp_scale_range": 0.5,
+   "zoom_in_ratio_range": 0.2,
+   "zoom_out_expand_range": 0.2,
+   "norm_type": "zscore",
+   "vertical_flip": false
+  },
+  "val": {
+   "target_fs": 250,
+   "original_fs": 250,
+   "prob": 0.0,
+   "norm_type": "zscore"
+  },
+  "test": {
+   "target_fs": 250,
+   "original_fs": 250,
+   "prob": 0.0,
+   "norm_type": "zscore"
+  }
+ },
+ "outcome": {
+  "epochs": [
+   {
+    "epoch": 1,
+    "train_acc": 67.88,
+    "val_loss": 1.2049,
+    "val_acc": 51.25
+   }
+  ],
+  "data": {
+   "train": {
+    "windows": 8000,
+    "patients": 3293,
+    "classes": "N 4,000, AFIB 4,000",
+    "read_s": 26
+   },
+   "val": {
+    "windows": 2000,
+    "patients": 918,
+    "classes": "N 1,000, AFIB 1,000",
+    "read_s": 2
+   },
+   "test": {
+    "windows": 2000,
+    "patients": 897,
+    "classes": "N 1,000, AFIB 1,000",
+    "read_s": 3
+   }
+  },
+  "started": "2026-12-08 16:52:45",
+  "versions": {
+   "torch": "2.14.1+cu130",
+   "cuda": "13.0",
+   "gpu_name": "NVIDIA A10"
+  },
+  "best_val_acc": 51.25,
+  "best_epoch": 1,
+  "ended": "2026-12-08 16:53:48",
+  "test": {
+   "classes": [
+    "N",
+    "AFIB"
+   ],
+   "loss": 1.0753092058002949,
+   "accuracy": 0.5095,
+   "balanced_accuracy": 0.5095,
+   "auc": 0.801228,
+   "f1_score": 0.3541036311424761,
+   "precision": 0.7523977788995457,
+   "recall": 0.5095,
+   "sensitivity": 0.5095,
+   "specificity_avg": 0.5095,
+   "specificity_per_class": [
+    1.0,
+    0.019
+   ],
+   "per_class": {
+    "N": {
+     "precision": 1.0,
+     "sensitivity": 0.019,
+     "specificity": 1.0,
+     "f1": 0.03729146221786065,
+     "auc_ovr": 0.801228,
+     "support": 1000
+    },
+    "AFIB": {
+     "precision": 0.5047955577990914,
+     "sensitivity": 1.0,
+     "specificity": 0.019,
+     "f1": 0.6709158000670915,
+     "auc_ovr": 0.801228,
+     "support": 1000
+    }
+   },
+   "confusion_matrix": [
+    [
+     19,
+     981
+    ],
+    [
+     0,
+     1000
+    ]
+   ]
+  },
+  "hours": 0.02,
+  "est_cost_usd": 0.02
+ },
+ "call_id": "fc-01M9B94MWQ4EJGYSAM6GFYYYSK"
+}

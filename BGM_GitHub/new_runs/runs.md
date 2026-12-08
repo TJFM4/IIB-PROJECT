@@ -161,6 +161,14 @@ Five-fold mean ± std and soft-voting ensembles (soft vote = mean P(AF) of the f
 - Fold 5 seed 320601 is the best fold-5 model on CPSC (0.8978) but the worst here (0.8687), so the "best seed" set chosen on CPSC test scores does worse on AFDB.
 - Three records give 65% of the soft-vote errors: 06995 (589 of 3,664), 08215 (567 of 3,652, mostly AF; one of the flutter records), and 07859 (446 of 3,506, all AF; one of the 9 records with swapped leads in the author's files).
 
+### Zero-shot AFDB / CPSC2021 → Icentia11k N vs AFIB (8 Dec)
+
+The best checkpoint of each fold by Spec (N) (AFDB: folds 1, 2, 5 `_afdb_only`, 3, 4 `_authcopy`; CPSC: folds 1-3
+`_authcopy`, fold 4 seed 143249, fold 5 seed 320601) tested on Icentia11k's 20,000 N + 20,000 AFIB test windows of
+`icentia_investigation` (run on Modal; details and per-checkpoint table in `icentia_investigation/runs.md`, *Test 3*).
+Mean ± SD: AFDB acc 0.8795 ± 0.0224, AUC 0.9416 ± 0.0161, Spec (N) 0.8520; CPSC acc 0.8893 ± 0.0306, AUC 0.9565 ±
+0.0169, Spec (N) 0.9044. Soft votes: 0.9220 (AFDB), 0.9224 (CPSC). A model trained on Icentia gets 0.9897.
+
 ## Error analysis
 
 2 Nov: errors per record for the corrected-CPSC `_authcopy` folds. Rows of `test_predictions.csv` are mapped to records by concatenating `fold_N.json["val"]` in order, which is the loader's order with `shuffle=False`. Worst record per fold:

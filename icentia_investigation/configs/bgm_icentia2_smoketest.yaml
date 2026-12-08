@@ -1,0 +1,92 @@
+# Smoke test of the binary (N vs AFIB) setup on Modal: bgm_icentia3_smoketest.yaml (small samples, one epoch) with
+# classes N and AFIB; its N and AFIB windows should be exactly those of bgm_icentia3_smoketest.
+# ~/venvs/iib/bin/python modal_train.py --config configs/bgm_icentia2_smoketest.yaml
+title:
+  bgm_icentia2_smoketest
+
+dataset:
+  train:
+    split_dir: "data_split/icentia_3class"
+    data_dir: "/vol/npz_3class"
+    index_path: "/vol/index_3class.npz"
+    split: "train"
+    classes: ["N", "AFIB"]
+    fold: 1
+    per_class: 4000
+    max_per_patient: 300
+    sample_seed: 0
+  val:
+    split_dir: "data_split/icentia_3class"
+    data_dir: "/vol/npz_3class"
+    index_path: "/vol/index_3class.npz"
+    split: "val"
+    classes: ["N", "AFIB"]
+    fold: 1
+    per_class: 1000
+    max_per_patient: 300
+    sample_seed: 0
+  test:
+    split_dir: "data_split/icentia_3class"
+    data_dir: "/vol/npz_3class"
+    index_path: "/vol/index_3class.npz"
+    split: "test"
+    classes: ["N", "AFIB"]
+    fold: 1
+    per_class: 1000
+    max_per_patient: 300
+    sample_seed: 0
+
+augmentation:
+  train:
+    target_fs: 250
+    original_fs: 250
+    prob: 0.5
+    noise_std: 0.2
+    time_warp_sigma: 5
+    time_mask_ratio: 0.1
+    amp_scale_range: 0.5
+    zoom_in_ratio_range: 0.2
+    zoom_out_expand_range: 0.2
+    norm_type: "zscore"
+    vertical_flip: false
+  val:
+    target_fs: 250
+    original_fs: 250
+    prob: 0.0
+    norm_type: "zscore"
+  test:
+    target_fs: 250
+    original_fs: 250
+    prob: 0.0
+    norm_type: "zscore"
+
+model:
+  name: "bgm"
+  num_classes: 2
+  in_channels: 1
+
+training:
+  num_epochs: 1
+  patience: 10
+  batch_size: 128
+  shuffle: true
+  seed: 3407
+  device: "cuda"
+  scl_weight: 0.01
+  num_workers: 8
+
+optimizer:
+  type: "Adam"
+  params:
+    lr: 0.001
+    weight_decay: 0.0001
+
+scheduler:
+  type: InverseTimeLR
+  params:
+    decay_rate: 0.0001
+
+logging:
+  tensorboard_dir: "/vol/icentia_runs/runs"
+  checkpoint_dir: "/vol/icentia_runs/checkpoint"
+  result_dir: "/vol/icentia_runs/results"

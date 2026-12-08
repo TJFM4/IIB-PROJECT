@@ -1,0 +1,180 @@
+{
+ "title": "bgm_icentia3_fold2",
+ "config_path": "configs/bgm_icentia3_fold2.yaml",
+ "launched": "2026-12-07T15:42:43-05:00",
+ "status": "cancelled",
+ "resources": {
+  "gpu": "A10",
+  "cpu_cores": 4.0,
+  "memory_gib": 16.0
+ },
+ "code": {
+  "train.py": "75c32b5b01",
+  "test.py": "5628d4e3af",
+  "data/dataset.py": "4cd69de83f",
+  "data/ecg_augment.py": "0e581c05e4",
+  "model/bgm.py": "ead7fa487b",
+  "modal_train.py": "87bd646375"
+ },
+ "config": {
+  "title": "bgm_icentia3_fold2",
+  "dataset": {
+   "train": {
+    "split_dir": "data_split/icentia_3class",
+    "data_dir": "/vol/npz_3class",
+    "index_path": "/vol/index_3class.npz",
+    "split": "train",
+    "fold": 2,
+    "per_class": 40000,
+    "max_per_patient": 300,
+    "sample_seed": 0
+   },
+   "val": {
+    "split_dir": "data_split/icentia_3class",
+    "data_dir": "/vol/npz_3class",
+    "index_path": "/vol/index_3class.npz",
+    "split": "val",
+    "fold": 2,
+    "per_class": 10000,
+    "max_per_patient": 300,
+    "sample_seed": 0
+   },
+   "test": {
+    "split_dir": "data_split/icentia_3class",
+    "data_dir": "/vol/npz_3class",
+    "index_path": "/vol/index_3class.npz",
+    "split": "test",
+    "fold": 2,
+    "per_class": 20000,
+    "max_per_patient": 300,
+    "sample_seed": 0
+   }
+  },
+  "augmentation": {
+   "train": {
+    "target_fs": 250,
+    "original_fs": 250,
+    "prob": 0.5,
+    "noise_std": 0.2,
+    "time_warp_sigma": 5,
+    "time_mask_ratio": 0.1,
+    "amp_scale_range": 0.5,
+    "zoom_in_ratio_range": 0.2,
+    "zoom_out_expand_range": 0.2,
+    "norm_type": "zscore",
+    "vertical_flip": false
+   },
+   "val": {
+    "target_fs": 250,
+    "original_fs": 250,
+    "prob": 0.0,
+    "norm_type": "zscore"
+   },
+   "test": {
+    "target_fs": 250,
+    "original_fs": 250,
+    "prob": 0.0,
+    "norm_type": "zscore"
+   }
+  },
+  "model": {
+   "name": "bgm",
+   "num_classes": 3,
+   "in_channels": 1
+  },
+  "training": {
+   "num_epochs": 25,
+   "patience": 10,
+   "batch_size": 128,
+   "shuffle": true,
+   "seed": 3407,
+   "device": "cuda",
+   "scl_weight": 0.01,
+   "num_workers": 8
+  },
+  "optimizer": {
+   "type": "Adam",
+   "params": {
+    "lr": 0.001,
+    "weight_decay": 0.0001
+   }
+  },
+  "scheduler": {
+   "type": "InverseTimeLR",
+   "params": {
+    "decay_rate": 0.0001
+   }
+  },
+  "logging": {
+   "tensorboard_dir": "/vol/icentia_runs/runs",
+   "checkpoint_dir": "/vol/icentia_runs/checkpoint",
+   "result_dir": "/vol/icentia_runs/results"
+  }
+ },
+ "augmentation_effective": {
+  "train": {
+   "target_fs": 250,
+   "original_fs": 250,
+   "prob": 0.5,
+   "noise_std": 0.2,
+   "time_warp_sigma": 5,
+   "time_mask_ratio": 0.1,
+   "amp_scale_range": 0.5,
+   "zoom_in_ratio_range": 0.2,
+   "zoom_out_expand_range": 0.2,
+   "norm_type": "zscore",
+   "vertical_flip": false
+  },
+  "val": {
+   "target_fs": 250,
+   "original_fs": 250,
+   "prob": 0.0,
+   "norm_type": "zscore"
+  },
+  "test": {
+   "target_fs": 250,
+   "original_fs": 250,
+   "prob": 0.0,
+   "norm_type": "zscore"
+  }
+ },
+ "outcome": {
+  "epochs": [
+   {
+    "epoch": 1,
+    "train_acc": 62.79,
+    "val_loss": 0.8508,
+    "val_acc": 66.83
+   },
+   {
+    "epoch": 2,
+    "train_acc": 70.06,
+    "val_loss": 0.6373,
+    "val_acc": 76.6
+   }
+  ],
+  "data": {
+   "train": {
+    "windows": 120000,
+    "patients": 6500,
+    "classes": "N 40,000, AFIB 40,000, AFL 40,000",
+    "read_s": 45
+   },
+   "val": {
+    "windows": 30000,
+    "patients": 2154,
+    "classes": "N 10,000, AFIB 10,000, AFL 10,000",
+    "read_s": 5
+   }
+  },
+  "started": "2026-12-07 20:46:48",
+  "versions": {
+   "torch": "2.14.1+cu130",
+   "cuda": "13.0",
+   "gpu_name": "NVIDIA A10"
+  },
+  "best_val_acc": 76.6,
+  "best_epoch": 2
+ },
+ "note": "Modal cancelled the function call at 15:53:34 EST, in epoch 3 (446/937 batches), after 2 epochs (val acc 76.60% at epoch 2). Not an error in the code: the container received a cancellation signal (app stopped from the dashboard or CLI, or a Modal-side failure). No test run."
+}

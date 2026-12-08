@@ -1,0 +1,47 @@
+{
+    "classes": [
+        "N",
+        "AFIB"
+    ],
+    "loss": 0.5046292034787878,
+    "accuracy": 0.872425,
+    "balanced_accuracy": 0.872425,
+    "auc": 0.9203558825,
+    "f1_score": 0.8719690683290526,
+    "precision": 0.8778066373659448,
+    "recall": 0.872425,
+    "sensitivity": 0.872425,
+    "specificity_avg": 0.872425,
+    "specificity_per_class": [
+        0.9321,
+        0.81275
+    ],
+    "per_class": {
+        "N": {
+            "precision": 0.9228978595355704,
+            "sensitivity": 0.81275,
+            "specificity": 0.9321,
+            "f1": 0.8643288224815888,
+            "auc_ovr": 0.92035591625,
+            "support": 20000
+        },
+        "AFIB": {
+            "precision": 0.8327154151963193,
+            "sensitivity": 0.9321,
+            "specificity": 0.81275,
+            "f1": 0.8796093141765164,
+            "auc_ovr": 0.9203558825,
+            "support": 20000
+        }
+    },
+    "confusion_matrix": [
+        [
+            16255,
+            3745
+        ],
+        [
+            1358,
+            18642
+        ]
+    ]
+}

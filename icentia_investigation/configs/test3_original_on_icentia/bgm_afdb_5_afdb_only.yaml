@@ -1,0 +1,38 @@
+# Test 3 - original on Icentia: MGCNet trained on AFDB fold 5 (`bgm_afdb_5_afdb_only`, BGM_GitHub/new_runs/checkpoint,
+# copied to /icentia_runs/checkpoint_original on the Volume), tested without retraining on the Icentia11k
+# N and AFIB test windows of run 2 (bgm_icentia2_fold*: 20,000 per class from the shared test patients,
+# at most 300 per patient per class). Label 1 = AFIB as in the author's binary models. Test transform as in
+# training: 250 Hz (CPSC models were trained on 200 Hz resampled to 250), z-score, no augmentation.
+# ~/venvs/iib/bin/python modal_train.py --config configs/test3_original_on_icentia/bgm_afdb_5_afdb_only.yaml --test-only
+title: bgm_afdb_5_afdb_only
+dataset:
+  test:
+    split_dir: data_split/icentia_3class
+    data_dir: /vol/npz_3class
+    index_path: /vol/index_3class.npz
+    split: test
+    classes:
+    - N
+    - AFIB
+    fold: 1
+    per_class: 20000
+    max_per_patient: 300
+    sample_seed: 0
+augmentation:
+  test:
+    target_fs: 250
+    original_fs: 250
+    prob: 0.0
+    norm_type: zscore
+model:
+  name: bgm
+  num_classes: 2
+  in_channels: 1
+training:
+  batch_size: 128
+  seed: 3407
+  device: cuda
+  num_workers: 8
+logging:
+  checkpoint_dir: /vol/icentia_runs/checkpoint_original
+  result_dir: /vol/icentia_runs/results/test3_original_on_icentia
