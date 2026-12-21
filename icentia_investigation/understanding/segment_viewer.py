@@ -6,9 +6,9 @@ patient and a probability range, and sort by that probability. Used from segment
     board()
 
 Predictions come from runs/<run>/fold_<k>/test_predictions.csv (copied from the Volume by results_viewer). The ECG
-comes from windows/, filled once per set of test windows by fetch_windows.py (the folds of run 1 share the same
+comes from windows/, filled once per set of test windows by fetch_windows.py (the folds of run 3 share the same
 60,000 windows):
-    ~/venvs/iib/bin/python understanding/fetch_windows.py --run "run 1 - no changes"
+    ~/venvs/iib/bin/python understanding/fetch_windows.py --run "run 3 - no changes"
 Without it the board still filters, counts and lists the windows, without the traces.
 
 After each change of filter, `segment_viewer.selection` holds the matching windows as a DataFrame, in the board's order.
@@ -83,9 +83,15 @@ def add_windows(patient, row, signals, label, seg_idx, start_sample):
 
 
 def missing_windows(run):
-    """The run's test windows (patient number, row, label) that are not in windows/ yet."""
+    """The run's test windows (patient number, row, label 0 N / 1 AFIB / 2 AFL) that are not in windows/ yet."""
+    ids = np.array([CLASSES.index(c) for c in RUNS[run]['classes']])        # the run's labels -> index labels
     t = pd.concat([pd.DataFrame({'patient': pd.Series(f['patient']).str[1:].astype(int), 'row': f['row'],
-                                 'label': f['y']}) for f in load(run).values()]).drop_duplicates(['patient', 'row'])
+                                 'label': ids[f['y']]}) for f in load(run).values()])
+    return not_in_store(t.drop_duplicates(['patient', 'row']))
+
+
+def not_in_store(t):
+    """The rows of a (patient, row, label) table whose windows are not in windows/ yet."""
     store = window_store()
     if store is not None:
         t = t[~np.isin(_key(t['patient'], t['row']), store['key'])]

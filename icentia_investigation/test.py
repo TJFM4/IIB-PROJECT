@@ -8,7 +8,11 @@ Added for three classes: balanced accuracy, per-class precision, sensitivity, sp
 and the confusion matrix (rows = true, columns = predicted); test_predictions.csv also gives each window's patient,
 row in the patient's npz and zhao2018 grade, for per-patient analysis.
 
-Usage: python test.py --config configs/bgm_icentia3_fold1.yaml
+Usage (since 8 Dec 2026 tests run on the Mac, not on Modal):
+  ~/venvs/iib/bin/python test.py --local --config configs/bgm_icentia3_fold1.yaml
+--local maps the config's Volume paths onto this Mac (local_mirror.py): the test windows come from the cache in
+understanding/windows (fetch_windows.py --config adds missing ones), the checkpoint and index are copied from the
+Volume once, and the results go to vol_local/icentia_runs/results/<title>/.
 """
 import argparse
 import json
@@ -31,9 +35,18 @@ QUALITY = ('Excellent', 'Barely acceptable', 'Unacceptable', 'Failed')
 def main():
     parser = argparse.ArgumentParser(description="ECG Classification Testing")
     parser.add_argument('--config', type=str, required=True, help='Path to the config file (YAML)')
+    parser.add_argument('--local', action='store_true',
+                        help='run on this Mac: Volume paths mapped by local_mirror.py (cached windows, checkpoint '
+                             'downloaded once, results written to vol_local/)')
     args = parser.parse_args()
     config = load_config(args.config)
     print(f"Loaded config from: {args.config}")
+    if args.local:
+        import local_mirror
+        volume_config = config
+        config = local_mirror.localize(config)
+        local_mirror.ensure(volume_config['dataset']['test']['index_path'])
+        local_mirror.ensure(f"{volume_config['logging']['checkpoint_dir']}/{config['title']}.pth")
 
     device = pick_device(config['training']['device'])
     print(f'Using device: {device}')

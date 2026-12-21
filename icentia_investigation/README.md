@@ -6,24 +6,28 @@ architecture and training are kept, following the `_authcopy` setup in `BGM_GitH
 third class and Icentia11k's size require is changed. Vertical flip augmentation is off. Icentia11k beat
 annotations are not used: only the N, AFIB and AFL rhythm labels.
 
-Data and outputs live on the Modal Volume `icentia`. The code runs on Modal (`modal_train.py`) or locally.
+Data and outputs live on the Modal Volume `icentia`. Training runs on Modal (`modal_train.py`). Since 8 Dec 2026
+every test runs on the Mac (`test.py --local`), to keep Modal costs down.
 
 ## Pipeline
 
 | Step | File | Where | Output |
 |---|---|---|---|
 | 1. Count 10 s windows per class from the rhythm annotations | `count_windows.py` | Mac (zip on the Seagate) | `counts.csv` |
-| 2. Cut the windows: every AFIB and AFL window plus as many N, with the zhao2018 grade of each | `convert_npz.py`, `modal_convert.py` | Modal, from PhysioNet's S3 copy | Volume `/npz_3class/pXXXXX.npz` (10,862 files, ~178 GB) |
+| 2. Cut the windows: every AFIB and AFL window plus as many N, with the zhao2018 grade of each | `convert_npz.py`, `modal_convert.py` | Modal, from PhysioNet's S3 copy | Volume `/npz_3class/pXXXXX.npz` (10,862 files; ECG stored as float16 since 8 Dec 2026, ~84 GiB, see below) |
 | 3. Index every window (patient, row, label, grade) and count labels after the quality filter | `build_index.py`, `modal_train.py::index` | Modal | Volume `/index_3class.npz`; `data_split/icentia_3class/label_counts.json` |
 | 4. Patient-level folds: 20% test patients shared by all folds, 4-fold CV on the rest | `split_dataset.py` | Mac | `data_split/icentia_3class/fold_{1..4}.json` |
-| 5. Train and test | `train.py`, `test.py`, `modal_train.py` | Modal GPU (or Mac) | Volume `/icentia_runs/{checkpoint,runs,results,logs}` |
+| 5. Train | `train.py`, `modal_train.py` | Modal GPU | Volume `/icentia_runs/{checkpoint,runs,logs}` |
+| 6. Test | `test.py --local`, `local_mirror.py` | Mac | `vol_local/icentia_runs/results/<title>/` |
 
 Steps 1–4 are done. Runs are listed in `runs.md`.
 
 Every training run's settings (augmentation with code defaults filled in, sampling, model, optimiser, scheduler,
 training settings, GPU and resources, code hashes, Modal call id) and outcome (data sizes, validation accuracy per
-epoch, best epoch, test metrics, duration, cost) are kept in `training_report.md`, built from one record per run in
-`training_records/`. `modal_train.py` writes the record at launch; `training_report.py` adds the outcome.
+epoch, best epoch, test metrics, duration, cost, peak container memory) are kept in `training_report.md`, built from
+one record per run in `training_records/`. `modal_train.py` writes the record at launch; `training_report.py` adds the
+outcome: training from the Volume log, test metrics from `vol_local/` (or from the Volume for runs tested there
+before 8 Dec).
 
 `modal_train.py` deploys the app and starts the run without waiting for it, so the laptop can be closed or switched
 off while it runs. The first fold 2 run was launched with `modal run --detach`, which keeps a local process attached
@@ -31,30 +35,48 @@ to the run; Modal cancelled the run when that process woke briefly from sleep.
 
 ```bash
 cd icentia_investigation
-~/venvs/iib/bin/python modal_train.py --config configs/bgm_icentia3_fold1.yaml               # start a run
-~/venvs/iib/bin/python modal_train.py --config configs/bgm_icentia3_fold1.yaml --test-only   # re-test a checkpoint
-~/venvs/iib/bin/modal app logs icentia-train                                                  # follow runs live
-~/venvs/iib/bin/python training_report.py                                                     # add outcomes to the report
-~/venvs/iib/bin/modal volume get icentia /icentia_runs/results/bgm_icentia3_fold1 .            # results
-~/venvs/iib/bin/modal volume get icentia /icentia_runs/logs/bgm_icentia3_fold1.log .           # terminal output
+~/venvs/iib/bin/python modal_train.py --config configs/bgm_icentia3_fold1.yaml           # train on Modal
+~/venvs/iib/bin/modal app logs icentia-train                                              # follow runs live
+~/venvs/iib/bin/python test.py --local --config configs/bgm_icentia3_fold1.yaml          # test on the Mac when it ends
+~/venvs/iib/bin/python training_report.py                                                 # add outcomes to the report
+~/venvs/iib/bin/python understanding/fetch_windows.py --config <config>                   # test windows not cached yet
+~/venvs/iib/bin/modal volume get icentia /icentia_runs/logs/bgm_icentia3_fold1.log .       # terminal output
 ```
+
+**Tests on the Mac.** `test.py --local` maps the config's Volume paths onto this Mac (`local_mirror.py`): the test
+windows come from the cache in `understanding/windows/` (all 60,000 test windows of the current configs are there;
+`fetch_windows.py --config` copies any others from the Volume on CPU), the index and checkpoint are copied from the
+Volume once into `vol_local/` (git-ignored, left out of the Modal image), the device is MPS, and the results go to
+`vol_local/icentia_runs/results/<title>/`. A test of 40,000 windows takes about 5 minutes. Checked against the Modal
+tests: run 2 fold 1 gives the same accuracy and AUC (0.9898, 0.9985) with no prediction changed (P(AF) within
+0.0016); `bgm_cpsc_1_authcopy` changes 3 of 40,000 predictions (accuracy 0.9369 vs 0.9368, P(AF) within 0.02).
+
+**float16 storage.** On 8 Dec 2026 the ECG in every `/npz_3class` file was rewritten as float16 (`modal_float16.py`)
+to halve the Volume's storage cost. Every file was checked before it replaced the float32 original (other arrays
+identical, error within float16 rounding, relative <= 4.9e-4). `IcentiaDataset` converts the windows to float32 when
+it loads them, as before. Runs 2 and 3 and test 1 used the float32 data; runs after 8 Dec use float16, so they are not
+bit-for-bit comparable (testing run 2 fold 1 on float16 windows on the Mac moved P(AF) by at most 0.0016 in
+all, from the float16 data and MPS together).
 
 Don't run `modal app stop icentia-train` while a run is going: it cancels the run. The deployed app costs nothing
 while idle.
 
 Results of the test sets can be explored in `understanding/results_viewer.ipynb` (kernel *Python (iib)*): pick a
-training run (e.g. *run 1 - no changes* = folds 1-4 of `configs/bgm_icentia3_fold{1..4}.yaml`), then Overall or a fold,
+training run (e.g. *run 3 - no changes* = folds 1-4 of `configs/bgm_icentia3_fold{1..4}.yaml`), then Overall or a fold,
 to see accuracy, AUC, F1, per-class sensitivity / specificity / precision, confusion matrices and ROC curves. The
-viewer copies each run's `metrics.json` and `test_predictions.csv` from the Volume into `understanding/runs/<run>/`
-the first time, since the Volume keeps only a title's latest results. New runs are added to `RUNS` in
+viewer copies each run's `metrics.json` and `test_predictions.csv` into `understanding/runs/<run>/` the first time,
+from `vol_local/` (local tests) or else the Volume, since both keep only a title's latest results. New runs are added to `RUNS` in
 `understanding/results_viewer.py`.
+
+Grad-CAM and t-SNE plots for any run: `understanding/explain.ipynb` (functions in `explain.py`; figures saved in
+`understanding/figures/<run>/`).
 
 Individual test windows can be browsed in `understanding/segment_viewer.ipynb`. Filter them by correct / wrong, true
 class, predicted class, patient and a probability range, and sort by that probability. Each window shows its ECG
 (as the model got it, z-scored), the model's spectrogram, the three probabilities, its quality grade and in how many
 folds it was misclassified. The ECG of the test windows is copied once from the Volume into
 `understanding/windows/` (~300 MB, git-ignored, and left out of the training image like the rest of `understanding/`)
-with `~/venvs/iib/bin/python understanding/fetch_windows.py --run "run 1 - no changes"`.
+with `~/venvs/iib/bin/python understanding/fetch_windows.py --run "run 3 - no changes"`.
 
 ## What is the author's, what changed
 
@@ -80,10 +102,11 @@ three-class draw and drops AFL after it, so every split has exactly the N and AF
 (40,000 / 10,000 / 20,000 per class). Only the AFL class and the output head differ, so the two runs can be compared
 window by window. A binary fold trains on 80,000 windows per epoch instead of 120,000.
 
-Test 3 (*test 3 - original on icentia* in the viewers) tests the original MGCNet checkpoints trained on AFDB and
+Test 1 (*test 1 - original on icentia* in the viewers; called test 3 until 11 Dec 2026, when run 1 also
+became run 3) tests the original MGCNet checkpoints trained on AFDB and
 CPSC2021 (`BGM_GitHub/new_runs/checkpoint`, copied to the Volume `/icentia_runs/checkpoint_original`) on the binary
-runs' N and AFIB test windows, without retraining. Configs are in `configs/test3_original_on_icentia/`, one per
-checkpoint, run with `modal_train.py --test-only`.
+runs' N and AFIB test windows, without retraining. Configs are in `configs/test1_original_on_icentia/`, one per
+checkpoint. It ran on Modal on 8 Dec; a rerun would use `test.py --local --config <config>`.
 
 ## Data after the quality filter
 

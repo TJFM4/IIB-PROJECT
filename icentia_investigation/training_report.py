@@ -146,6 +146,10 @@ def parse_log(text):
             out['best_epoch'] = out['epochs'][-1]['epoch'] if out['epochs'] else None
         elif m := re.match(r'Early stopping triggered after (\d+) epochs', ln):
             out['early_stopped_at'] = int(m.group(1))
+        elif m := re.match(r'=== peak container memory: ([\d.]+) GiB.*?(?:, ([\d.]+) GiB resident)?; requested', ln):
+            out['peak_memory_gib'] = float(m.group(1))
+            if m.group(2):
+                out['peak_rss_gib'] = float(m.group(2))
         elif m := re.match(r'torch (\S+) \| CUDA (\S+) \| GPU (.+)$', ln):
             out['versions'] = {'torch': m.group(1), 'cuda': m.group(2), 'gpu_name': m.group(3)}
         elif 'Traceback' in ln or re.search(r'\.py failed \(exit', ln):
@@ -166,9 +170,15 @@ def update(path):
             out = parse_log(open(os.path.join(tmp, 'run.log'), errors='replace').read())
             if not _started_after(out, rec['launched']):
                 out = {}                             # an earlier run's section: this run has not written yet
-            elif 'ended' in out and _volume_get(f'/icentia_runs/results/{title}/metrics.json', os.path.join(tmp, 'm.json')):
-                with open(os.path.join(tmp, 'm.json')) as f:
-                    out['test'] = json.load(f)
+            elif 'ended' in out:
+                local = os.path.join(HERE, 'vol_local', 'icentia_runs', 'results', title, 'metrics.json')
+                if os.path.exists(local) and os.path.getmtime(local) > dt.datetime.fromisoformat(out['ended']).replace(
+                        tzinfo=dt.timezone.utc).timestamp():         # tested on the Mac after this training run
+                    with open(local) as f:
+                        out['test'] = json.load(f)
+                elif _volume_get(f'/icentia_runs/results/{title}/metrics.json', os.path.join(tmp, 'm.json')):
+                    with open(os.path.join(tmp, 'm.json')) as f:  # runs before 8 Dec 2026: tested on Modal
+                        out['test'] = json.load(f)
     if 'started' in out and 'ended' in out:
         t = (dt.datetime.fromisoformat(out['ended']) - dt.datetime.fromisoformat(out['started'])).total_seconds() / 3600
         res = rec['resources']
@@ -176,7 +186,8 @@ def update(path):
         if t > 0:
             out['hours'], out['est_cost_usd'] = round(t, 2), round(t * rate, 2)
     rec['outcome'] = out
-    rec['status'] = 'finished' if 'test' in out else 'failed' if out.get('error') else 'running'
+    rec['status'] = ('finished' if 'test' in out else 'failed' if out.get('error') else
+                     'trained (test it on the Mac)' if 'ended' in out else 'running')
     if rec['status'] == 'running' and rec.get('call_id'):
         state, msg = call_state(rec['call_id'])
         if state in ('cancelled', 'failed'):
@@ -235,6 +246,10 @@ def render_record(rec):
             o.append('Validation accuracy by epoch: ' + ', '.join(f"{e['epoch']}: {e.get('val_acc', '-')}" for e in out['epochs']) + '.')
         if 'hours' in out:
             o.append(f"Duration {out['hours']} h; estimated cost ${out['est_cost_usd']} at list prices.")
+        if 'peak_memory_gib' in out:
+            o.append(f"Peak container memory {out['peak_memory_gib']} GiB"
+                     + (f" ({out['peak_rss_gib']} GiB resident)" if 'peak_rss_gib' in out else '')
+                     + f" of {res['memory_gib']:g} GiB requested.")
         if t := out.get('test'):
             o += ['', _table([[f"{t['accuracy']:.4f}", f"{t['balanced_accuracy']:.4f}", f"{t['auc']:.4f}", f"{t['f1_score']:.4f}"]],
                              ['Test accuracy', 'Balanced accuracy', 'AUC (OvR macro)', 'F1 (macro)']), '',

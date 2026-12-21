@@ -65,7 +65,7 @@ def npz_rows(path, key, rows):
 
 class IcentiaDataset(Dataset):
     def __init__(self, split_dir, data_dir, index_path, split='train', fold=1, per_class=None, max_per_patient=None,
-                 drop_unacceptable=True, sample_seed=0, transform=None, classes=None):
+                 drop_unacceptable=True, sample_seed=0, transform=None, classes=None, load_windows=True):
         with open(os.path.join(split_dir, f'fold_{fold}.json'), encoding='utf-8') as f:
             self.file_names = json.load(f)[split]
         self.data_dir = data_dir
@@ -97,6 +97,10 @@ class IcentiaDataset(Dataset):
         self.patient, self.row = patient[chosen], row[chosen]
         self.y = new_id[label[chosen]].astype(np.int64)
         self.quality = quality[chosen]
+        self.label_id = np.array(keep)[self.y]                    # 0 N, 1 AFIB, 2 AFL, as in the index and npz
+        if not load_windows:                                     # only the selection (fetch_windows.py --config)
+            self.X = None
+            return
         t0 = time.time()
         self.X = self._load_windows()
         print(f'[IcentiaDataset] {split} fold {fold}: {len(self.y):,} windows from '
@@ -117,7 +121,10 @@ class IcentiaDataset(Dataset):
 
     def _load_windows(self, threads=64):
         """The chosen windows as float32 [n, 2500, 1], read patient by patient (in parallel threads: reading a file
-        on a network volume mostly waits); labels checked against the npz."""
+        on a network volume mostly waits); labels checked against the npz. If data_dir is the local window cache
+        (signals.npy, meta.npz: tests on the Mac, see local_mirror.py), they are read from there instead."""
+        if os.path.exists(os.path.join(self.data_dir, 'signals.npy')):
+            return self._load_cached()
         X = np.empty((len(self.y), 2500, 1), dtype=np.float32)
         bounds = np.flatnonzero(np.diff(self.patient)) + 1
         spans = list(zip(np.r_[0, bounds], np.r_[bounds, len(self.patient)])) if len(self.patient) else []
@@ -136,6 +143,22 @@ class IcentiaDataset(Dataset):
         with ThreadPoolExecutor(threads) as pool:
             list(pool.map(read, spans))
         return X
+
+    def _load_cached(self):
+        """The chosen windows from the local cache (understanding/windows: float16, sorted by patient and row)."""
+        with np.load(os.path.join(self.data_dir, 'meta.npz')) as m:
+            key = m['patient'].astype(np.int64) * 10_000_000 + m['row']
+            label = m['label']
+        want = self.patient.astype(np.int64) * 10_000_000 + self.row
+        i = np.minimum(np.searchsorted(key, want), len(key) - 1)
+        missing = int((key[i] != want).sum())
+        if missing:
+            raise FileNotFoundError(f'{missing:,} of the {len(want):,} windows are not in {self.data_dir}: copy them '
+                                    'with  ~/venvs/iib/bin/python understanding/fetch_windows.py --config <config>')
+        if not np.array_equal(label[i], self.label_id):
+            raise ValueError(f'The index and {self.data_dir} disagree on labels: rebuild the cache')
+        signals = np.load(os.path.join(self.data_dir, 'signals.npy'), mmap_mode='r')
+        return np.asarray(signals[i], dtype=np.float32)[:, :, None]
 
     def _generate_image(self, seg):
         """The author's spectrogram, unchanged: |STFT| of lead 0 (1 s Hann window, 50% overlap), 0-40 Hz, dB

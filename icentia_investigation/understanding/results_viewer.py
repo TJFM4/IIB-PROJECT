@@ -4,10 +4,10 @@ for each fold and over all folds, for each training run in RUNS. Used from resul
     from results_viewer import viewer
     viewer()
 
-or directly: show_fold('run 1 - no changes', 2), show_overall('run 1 - no changes').
+or directly: show_fold('run 3 - no changes', 2), show_overall('run 3 - no changes').
 
 A run's test outputs (metrics.json and test_predictions.csv of each fold, written by test.py) are copied from the
-Modal Volume into runs/<run>/fold_<k>/ the first time the run is opened and read from there afterwards. The Volume
+local mirror (vol_local/, where test.py --local writes since 8 Dec 2026) or else the Modal Volume into runs/<run>/fold_<k>/ the first time the run is opened and read from there afterwards. The Volume
 keeps only the latest results of a config title, so the local copy keeps each run as it was.
 
 To add a run: add an entry to RUNS (its name, a note on what changed, its classes, and the config title of each
@@ -17,6 +17,7 @@ are not /icentia_runs/results and configs).
 import json
 import os
 import re
+import shutil
 import subprocess
 
 import numpy as np
@@ -24,43 +25,46 @@ import pandas as pd
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 MODAL = os.path.expanduser('~/venvs/iib/bin/modal')
+LOCAL_RESULTS = os.path.join(os.path.dirname(HERE), 'vol_local')   # local mirror of the Volume (local_mirror.py)
 CLASSES = ('N', 'AFIB', 'AFL')            # all classes; a run may use some of them (RUNS[run]['classes'])
 FILES = ('metrics.json', 'test_predictions.csv')
 
-RUNS = {
-    'run 1 - no changes': {
-        'note': "The author's _authcopy settings with vertical flip off. 40,000 / 10,000 / 20,000 windows per class "
-                "(train / val / test), at most 300 per patient per class. A10 GPU, 7 Dec 2026.",
-        'classes': ('N', 'AFIB', 'AFL'),
-        'folds': {k: f'bgm_icentia3_fold{k}' for k in (1, 2, 3, 4)},
-    },
-    'run 2 - binary': {
-        'note': "N vs AFIB, otherwise as run 1: the same settings and the same N and AFIB windows in every split "
-                "(run 1's draw with AFL dropped), so 40,000 / 10,000 / 20,000 windows per class. A10 GPU, 8 Dec 2026.",
-        'classes': ('N', 'AFIB'),
-        'folds': {k: f'bgm_icentia2_fold{k}' for k in (1, 2, 3, 4)},
-    },
-    # Test 3: the original MGCNet (author's code) trained on AFDB or CPSC2021, best fold by Spec (N) (AFDB set as in
-    # trials/icentia_runs/documentation.md), tested without retraining on run 2's N and AFIB test windows.
-    'test 3 - original on icentia (AFDB models)': {
+RUNS = {    # in the order of the report: test 1, run 2, run 3
+    # Test 1 (called test 3 until 11 Dec 2026): the original MGCNet (author's code) trained on AFDB or CPSC2021, best
+    # fold by Spec (N) (AFDB set as in trials/icentia_runs/documentation.md), tested without retraining on run 2's N
+    # and AFIB test windows.
+    'test 1 - original on icentia (AFDB models)': {
         'note': "MGCNet trained on AFDB (BGM_GitHub/new_runs), best checkpoint of each fold by Spec (N): folds 1, 2, 5 "
                 "_afdb_only, folds 3, 4 _authcopy. Tested on run 2's 20,000 N + 20,000 AFIB Icentia11k test windows. "
                 "8 Dec 2026.",
         'classes': ('N', 'AFIB'),
-        'results': '/icentia_runs/results/test3_original_on_icentia',
-        'config_dir': 'configs/test3_original_on_icentia',
+        'results': '/icentia_runs/results/test1_original_on_icentia',
+        'config_dir': 'configs/test1_original_on_icentia',
         'folds': {1: 'bgm_afdb_1_afdb_only', 2: 'bgm_afdb_2_afdb_only', 3: 'bgm_afdb_3_authcopy',
                   4: 'bgm_afdb_4_authcopy', 5: 'bgm_afdb_5_afdb_only'},
     },
-    'test 3 - original on icentia (CPSC models)': {
+    'test 1 - original on icentia (CPSC models)': {
         'note': "MGCNet trained on CPSC2021 (BGM_GitHub/new_runs), best checkpoint of each fold by Spec (N): folds "
                 "1-3 _authcopy, fold 4 seed 143249, fold 5 seed 320601. Tested on run 2's 20,000 N + 20,000 AFIB "
                 "Icentia11k test windows. 8 Dec 2026.",
         'classes': ('N', 'AFIB'),
-        'results': '/icentia_runs/results/test3_original_on_icentia',
-        'config_dir': 'configs/test3_original_on_icentia',
+        'results': '/icentia_runs/results/test1_original_on_icentia',
+        'config_dir': 'configs/test1_original_on_icentia',
         'folds': {1: 'bgm_cpsc_1_authcopy', 2: 'bgm_cpsc_2_authcopy', 3: 'bgm_cpsc_3_authcopy',
                   4: 'bgm_cpsc_4_authcopy_seed143249', 5: 'bgm_cpsc_5_authcopy_seed320601'},
+    },
+    'run 2 - binary': {
+        'note': "N vs AFIB, otherwise as run 3: the same settings and the same N and AFIB windows in every split "
+                "(run 3's draw with AFL dropped), so 40,000 / 10,000 / 20,000 windows per class. A10 GPU, 8 Dec 2026.",
+        'classes': ('N', 'AFIB'),
+        'folds': {k: f'bgm_icentia2_fold{k}' for k in (1, 2, 3, 4)},
+    },
+    'run 3 - no changes': {
+        'note': "The author's _authcopy settings with vertical flip off. 40,000 / 10,000 / 20,000 windows per class "
+                "(train / val / test), at most 300 per patient per class. A10 GPU, 7 Dec 2026 "
+                "(called run 1 until 11 Dec 2026).",
+        'classes': ('N', 'AFIB', 'AFL'),
+        'folds': {k: f'bgm_icentia3_fold{k}' for k in (1, 2, 3, 4)},
     },
 }
 
@@ -77,7 +81,7 @@ _loaded = {}
 
 # ------------------------------------------------------------------------------------------------------ data
 def run_dir(run):
-    return os.path.join(HERE, 'runs', re.sub(r'[^A-Za-z0-9]+', '_', run).strip('_'))   # run 1 -> run_1_no_changes
+    return os.path.join(HERE, 'runs', re.sub(r'[^A-Za-z0-9]+', '_', run).strip('_'))   # run 3 -> run_3_no_changes
 
 
 def fetch(run, refresh=False):
@@ -89,6 +93,10 @@ def fetch(run, refresh=False):
             path = os.path.join(d, name)
             if refresh or not os.path.exists(path):
                 src = f"{RUNS[run].get('results', '/icentia_runs/results')}/{title}/{name}"
+                local = os.path.join(LOCAL_RESULTS, src.lstrip('/'))   # tests run on the Mac (test.py --local)
+                if os.path.exists(local):
+                    shutil.copyfile(local, path)
+                    continue
                 r = subprocess.run([MODAL, 'volume', 'get', '--force', 'icentia', src, path],
                                    capture_output=True, text=True)
                 if r.returncode != 0 or not os.path.exists(path):

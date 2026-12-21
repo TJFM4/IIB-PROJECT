@@ -7,9 +7,9 @@ Volume 'icentia' under /npz_3class; this folder's code and configs are copied in
    Then make the folds locally (they are copied into the container with the code):
      ~/venvs/iib/bin/python split_dataset.py --split_dir data_split/icentia_3class
 
-2. Train and test one config (GPU):
-     ~/venvs/iib/bin/python modal_train.py --config configs/bgm_icentia3_fold1.yaml [--gpu L4] [--test-only]
-   deploys this app (with this folder's code as it is now) and starts train.py then test.py on Modal, on an A10 by
+2. Train one config (GPU):
+     ~/venvs/iib/bin/python modal_train.py --config configs/bgm_icentia3_fold1.yaml [--gpu L4]
+   deploys this app (with this folder's code as it is now) and starts train.py on Modal, on an A10 by
    default (--gpu: any Modal GPU type), with 4 CPU cores for the spectrogram workers and 16 GiB of memory. It returns
    as soon as the run has started: the run belongs to the deployed app, not to this process, so the laptop can be
    closed. (The earlier `modal run --detach` launch kept a local process attached to the run, and fold 2 was
@@ -18,8 +18,12 @@ Volume 'icentia' under /npz_3class; this folder's code and configs are copied in
    Checkpoints, TensorBoard logs and results go to the Volume under /icentia_runs/{checkpoint,runs,results}, the
    terminal output to /icentia_runs/logs/<title>.log (written to the Volume at the end of each step). Download e.g.
      ~/venvs/iib/bin/modal volume get icentia /icentia_runs/results/<title> .
-   Each launch records its settings and Modal call id in training_records/ and training_report.md; add the outcome
-   afterwards with   ~/venvs/iib/bin/python training_report.py
+   Each launch records its settings and Modal call id in training_records/ and training_report.md.
+
+3. Test on the Mac (since 8 Dec 2026 tests no longer run on Modal), when training has ended:
+     ~/venvs/iib/bin/python test.py --local --config configs/bgm_icentia3_fold1.yaml
+   then add the outcome (training from the Volume log, test from vol_local/) with
+     ~/venvs/iib/bin/python training_report.py
    Do not stop the deployed app (modal app stop icentia-train) while a run is going: that cancels it.
 """
 import argparse
@@ -48,8 +52,8 @@ train_image = (modal.Image.debian_slim(python_version='3.13')
                                'scikit-learn==1.9.1', 'pandas==3.1.2', 'matplotlib==3.11.2', 'pyyaml', 'tqdm',
                                'tensorboard', 'thop')
                .add_local_dir(HERE, '/root/icentia',
-                              ignore=['**/__pycache__', 'logs', 'understanding', 'counts.csv', '*.log',
-                                      '.DS_Store']))
+                              ignore=['**/__pycache__', 'logs', 'understanding', 'vol_local', 'counts.csv',
+                                      '*.log', '.DS_Store']))
 
 
 # ------------------------------------------------------------------------------------------------- index
@@ -87,8 +91,9 @@ def index():
 
 # ------------------------------------------------------------------------------------------------- training
 @app.function(image=train_image, volumes={VOL: vol}, gpu=GPU, cpu=CPU, memory=MEMORY, timeout=24 * 3600)
-def train_and_test(config, steps=('train', 'test')):
-    """train.py then test.py for one config (path relative to this folder), logging to the Volume."""
+def train_and_test(config, steps=('train',)):
+    """train.py (and test.py if asked: tests run on the Mac since 8 Dec 2026) for one config (path relative to this
+    folder), logging to the Volume."""
     import yaml
     with open(f'/root/icentia/{config}') as f:
         title = yaml.safe_load(f)['title']
@@ -98,6 +103,7 @@ def train_and_test(config, steps=('train', 'test')):
         print(line, flush=True)
         log.write(line + '\n')
 
+    peak = _memory_sampler()
     with open(log_path, 'a') as log:
         for step in steps:
             mark(f'=== {step}.py --config {config}  {time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime())}')
@@ -111,33 +117,60 @@ def train_and_test(config, steps=('train', 'test')):
                 vol.commit()
                 raise RuntimeError(f'{step}.py failed (exit {proc.returncode}); see {log_path} on the Volume')
             vol.commit()
+        if peak:
+            mark(f'=== peak container memory: {peak["usage"] / 2**30:.2f} GiB (cgroup usage, includes file cache)'
+                 + (f', {peak["rss"] / 2**30:.2f} GiB resident' if peak.get('rss') else '')
+                 + f'; requested {MEMORY / 1024:g} GiB')
         mark(f'=== done  {time.strftime("%Y-%m-%d %H:%M:%S", time.gmtime())}')
     vol.commit()
     return title
 
 
+def _memory_sampler(every=5.0):
+    """Peak container memory, sampled every few seconds in a background thread (Modal containers expose the cgroup's
+    current usage but not its peak). Returns a dict updated in place, or {} where the cgroup files are missing."""
+    import threading
+    usage_file, stat_file = '/sys/fs/cgroup/memory/memory.usage_in_bytes', '/sys/fs/cgroup/memory/memory.stat'
+    if not os.path.exists(usage_file):
+        return {}
+    peak = {'usage': 0, 'rss': 0}
+
+    def sample():
+        while True:
+            try:
+                peak['usage'] = max(peak['usage'], int(open(usage_file).read()))
+                if os.path.exists(stat_file):
+                    stat = dict(ln.split() for ln in open(stat_file) if len(ln.split()) == 2)
+                    peak['rss'] = max(peak['rss'], int(stat.get('total_rss', stat.get('rss', 0))))
+            except (OSError, ValueError):
+                pass
+            time.sleep(every)
+
+    threading.Thread(target=sample, daemon=True).start()
+    return peak
+
+
 # ------------------------------------------------------------------------------------------------- launch
-def launch(config, test_only=False, gpu=GPU):
-    """Deploy the app, start one config with spawn (no waiting) and record its settings and Modal call id."""
+def launch(config, gpu=GPU):
+    """Deploy the app, start training one config with spawn (no waiting) and record its settings and call id."""
     import training_report
     with modal.enable_output():
         app.deploy()
     fn = modal.Function.from_name(app.name, 'train_and_test').with_options(gpu=gpu)
-    record = None if test_only else training_report.new_record(config, gpu, CPU, MEMORY)
+    record = training_report.new_record(config, gpu, CPU, MEMORY)
     try:
-        call = fn.spawn(config, ('test',) if test_only else ('train', 'test'))
+        call = fn.spawn(config, ('train',))
     except Exception as e:
-        if record:
-            training_report.set_fields(record, status='failed', note=f'Launch failed: {type(e).__name__}: {e}')
-            training_report.render()
-        raise
-    if record:
-        training_report.set_fields(record, call_id=call.object_id)
+        training_report.set_fields(record, status='failed', note=f'Launch failed: {type(e).__name__}: {e}')
         training_report.render()
-        print(f'Settings recorded in {record} and training_report.md')
+        raise
+    training_report.set_fields(record, call_id=call.object_id)
+    training_report.render()
+    print(f'Settings recorded in {record} and training_report.md')
     print(f'Started {config} on {gpu}: Modal call {call.object_id}. The laptop can be closed.\n'
           f'Follow:   ~/venvs/iib/bin/modal app logs {app.name}\n'
-          f'Outcome:  ~/venvs/iib/bin/python training_report.py   (when it has ended)')
+          f'Then:     ~/venvs/iib/bin/python test.py --local --config {config}   (on the Mac, when it has ended)\n'
+          f'          ~/venvs/iib/bin/python training_report.py')
     return call.object_id
 
 
@@ -145,7 +178,6 @@ if __name__ == '__main__':
     ap = argparse.ArgumentParser(description='Start one training config on Modal (see the module docstring).')
     ap.add_argument('--config', required=True, help='config path relative to this folder')
     ap.add_argument('--gpu', default=GPU, help=f'Modal GPU type (default {GPU})')
-    ap.add_argument('--test-only', action='store_true', help='only run test.py on the saved checkpoint')
     a = ap.parse_args()
     os.chdir(HERE)                         # config paths are relative to this folder
-    launch(a.config, a.test_only, a.gpu)
+    launch(a.config, a.gpu)

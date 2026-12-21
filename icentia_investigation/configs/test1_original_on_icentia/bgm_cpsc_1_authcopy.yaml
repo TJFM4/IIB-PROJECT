@@ -1,10 +1,10 @@
-# Test 3 - original on Icentia: MGCNet trained on CPSC2021 fold 4 (`bgm_cpsc_4_authcopy_seed143249`, BGM_GitHub/new_runs/checkpoint,
+# Test 1 - original on Icentia (called test 3 until 11 Dec 2026): MGCNet trained on CPSC2021 fold 1 (`bgm_cpsc_1_authcopy`, BGM_GitHub/new_runs/checkpoint,
 # copied to /icentia_runs/checkpoint_original on the Volume), tested without retraining on the Icentia11k
 # N and AFIB test windows of run 2 (bgm_icentia2_fold*: 20,000 per class from the shared test patients,
 # at most 300 per patient per class). Label 1 = AFIB as in the author's binary models. Test transform as in
 # training: 250 Hz (CPSC models were trained on 200 Hz resampled to 250), z-score, no augmentation.
-# ~/venvs/iib/bin/python modal_train.py --config configs/test3_original_on_icentia/bgm_cpsc_4_authcopy_seed143249.yaml --test-only
-title: bgm_cpsc_4_authcopy_seed143249
+# ran on Modal 8 Dec; rerun on the Mac: ~/venvs/iib/bin/python test.py --local --config configs/test1_original_on_icentia/bgm_cpsc_1_authcopy.yaml
+title: bgm_cpsc_1_authcopy
 dataset:
   test:
     split_dir: data_split/icentia_3class
@@ -35,4 +35,4 @@ training:
   num_workers: 8
 logging:
   checkpoint_dir: /vol/icentia_runs/checkpoint_original
-  result_dir: /vol/icentia_runs/results/test3_original_on_icentia
+  result_dir: /vol/icentia_runs/results/test1_original_on_icentia
